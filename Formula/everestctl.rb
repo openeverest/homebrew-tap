@@ -1,7 +1,7 @@
 class Everestctl < Formula
   desc "CLI tool for provisioning and managing OpenEverest on Kubernetes"
   homepage "https://github.com/openeverest/openeverest"
-  version "1.17.1"
+  version "1.18.0"
   license "Apache-2.0"
 
   livecheck do
@@ -11,23 +11,23 @@ class Everestctl < Formula
 
   on_macos do
     on_intel do
-      url "https://github.com/openeverest/openeverest/releases/download/v1.17.1/everestctl-darwin-amd64"
-      sha256 "8c32765dd81cdbcc8a029b7449a6787e43c92be502546a65959214330ff65a28"
+      url "https://github.com/openeverest/openeverest/releases/download/v1.18.0/everestctl-darwin-amd64"
+      sha256 "7fe07b296ae415d75b8e028170553fc6485bf860c4d5b726d73cc9a6569e1d10"
     end
     on_arm do
-      url "https://github.com/openeverest/openeverest/releases/download/v1.17.1/everestctl-darwin-arm64"
-      sha256 "9cd13a29d80d6c5525271ce4f821292a3c66e727ba969583069f678afe65b6a7"
+      url "https://github.com/openeverest/openeverest/releases/download/v1.18.0/everestctl-darwin-arm64"
+      sha256 "8e3100030865b81a38c8727c054fdf3e9a97b8210400898ced71f0dbb9d740fa"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/openeverest/openeverest/releases/download/v1.17.1/everestctl-linux-amd64"
-      sha256 "d7abce0d982e0ec2171c6513b32ab5b4ae1ff6a8b62efc07970fe3a21d66cd71"
+      url "https://github.com/openeverest/openeverest/releases/download/v1.18.0/everestctl-linux-amd64"
+      sha256 "44810ead2066c4fbd06a10582d79caf65719538c8c3fe0861764e1d632c35521"
     end
     on_arm do
-      url "https://github.com/openeverest/openeverest/releases/download/v1.17.1/everestctl-linux-arm64"
-      sha256 "8762ff6e2cbac95b71621db5aec80a80e27484e187248a1b2daa77cd25ad2ee2"
+      url "https://github.com/openeverest/openeverest/releases/download/v1.18.0/everestctl-linux-arm64"
+      sha256 "ac89cbb99522260d5b65f1dfcc29a44a3f342c5df4ea50873e4dc5dfd37899d1"
     end
   end
 
