@@ -1,0 +1,58 @@
+class Openeverest < Formula
+  desc "CLI for managing OpenEverest 2 and its databases on Kubernetes"
+  homepage "https://openeverest.io"
+  # Set explicitly: older Homebrew releases scan "64" from the asset URLs.
+  version "@VERSION@"
+  license "Apache-2.0"
+
+  # The repository's releases include OpenEverest 1.x, whose CLI is the
+  # everestctl formula, so only tags from 2.0.0 on count.
+  livecheck do
+    url :stable
+    regex(/^v?((?:[2-9]|[1-9]\d+)(?:\.\d+)+)$/i)
+    strategy :github_releases
+  end
+
+  on_macos do
+    on_intel do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/openeverest-darwin-amd64"
+      sha256 "@SHA256_DARWIN_AMD64@"
+    end
+    on_arm do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/openeverest-darwin-arm64"
+      sha256 "@SHA256_DARWIN_ARM64@"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/openeverest-linux-amd64"
+      sha256 "@SHA256_LINUX_AMD64@"
+    end
+    on_arm do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/openeverest-linux-arm64"
+      sha256 "@SHA256_LINUX_ARM64@"
+    end
+  end
+
+  def install
+    os = OS.mac? ? "darwin" : "linux"
+    arch = Hardware::CPU.arm? ? "arm64" : "amd64"
+    bin.install "openeverest-#{os}-#{arch}" => "openeverest"
+  end
+
+  def caveats
+    <<~EOS
+      openeverest manages an OpenEverest 2 installation but doesn't install
+      one: OpenEverest 2 is installed with Helm. See
+        https://openeverest.io/docs/current/install/install_everest_helm_charts/
+
+      To manage OpenEverest 1.x, use the everestctl formula. Both can be
+      installed side by side.
+    EOS
+  end
+
+  test do
+    assert_match "Version: v#{version}", shell_output("#{bin}/openeverest version --client-only")
+  end
+end

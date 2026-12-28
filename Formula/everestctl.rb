@@ -1,12 +1,16 @@
 class Everestctl < Formula
   desc "CLI tool for provisioning and managing OpenEverest on Kubernetes"
   homepage "https://github.com/openeverest/openeverest"
+  # Set explicitly: older Homebrew releases scan "64" from the asset URLs.
   version "1.18.0"
   license "Apache-2.0"
 
+  # The repository's releases include OpenEverest 2, whose CLI is the
+  # openeverest formula, so only 1.x tags count.
   livecheck do
-    url :homepage
-    strategy :github_latest
+    url :stable
+    regex(/^v?(1(?:\.\d+)+)$/i)
+    strategy :github_releases
   end
 
   on_macos do
@@ -49,11 +53,11 @@ class Everestctl < Formula
           --operator.mysql=true \\
           --skip-wizard
 
-      Documentation: https://openeverest.io/documentation/current/
+      Documentation: https://openeverest.io/docs/1.18/
     EOS
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/everestctl version 2>&1")
+    assert_match "Version: v#{version}", shell_output("#{bin}/everestctl version --client-only")
   end
 end

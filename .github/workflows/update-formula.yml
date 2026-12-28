@@ -1,12 +1,42 @@
 name: Update Formula
 
+# Writes Formula/<formula>.rb for a new release with scripts/update-formula.sh
+# and commits it. OpenEverest's release sends a new-release
+# repository_dispatch whose client_payload has:
+#
+#   version     the release's version, X.Y.Z without the leading v (required)
+#   formula     everestctl (the default), the OpenEverest 1.x CLI, or
+#               openeverest, the OpenEverest 2 CLI
+#   repository  the repository whose release holds the binaries, as
+#               owner/name (default openeverest/openeverest)
+#
+# The OpenEverest 1.x release sends only version, so it updates everestctl.
+
 on:
   workflow_dispatch:
     inputs:
+      formula:
+        description: 'Formula to update'
+        required: true
+        type: choice
+        options:
+          - everestctl
+          - openeverest
+        default: everestctl
       version:
-        description: 'Version to update to (e.g., 1.14.0)'
+        description: 'Version to update to, without the leading v (e.g., 1.18.1 or 2.0.0)'
         required: true
         type: string
+      repository:
+        description: 'Repository whose release holds the binaries'
+        required: false
+        type: string
+        default: openeverest/openeverest
+      dry_run:
+        description: 'Write the formula and show the change without committing it (allows pre-release versions)'
+        required: false
+        type: boolean
+        default: false
   repository_dispatch:
     types: [new-release]
 
@@ -16,69 +46,51 @@ permissions:
 jobs:
   update-formula:
     runs-on: ubuntu-latest
+    env:
+      FORMULA: ${{ inputs.formula || github.event.client_payload.formula || 'everestctl' }}
+      VERSION: ${{ inputs.version || github.event.client_payload.version }}
+      REPOSITORY: ${{ inputs.repository || github.event.client_payload.repository || 'openeverest/openeverest' }}
+      DRY_RUN: ${{ inputs.dry_run == true }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Set version
-        id: set-version
+      - name: Refuse pre-releases
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-          else
-            VERSION="${{ github.event.client_payload.version }}"
+          echo "Updating ${FORMULA} to ${VERSION} from ${REPOSITORY} (dry run: ${DRY_RUN})"
+          if [[ $VERSION == *-* && $DRY_RUN != true ]]; then
+            echo "::error::${VERSION} is a pre-release. The tap ships only final releases; use a dry run to test one."
+            exit 1
           fi
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-          echo "Updating to version: $VERSION"
 
-      - name: Download binaries and calculate SHA256
-        id: download
-        run: |
-          VERSION="${{ steps.set-version.outputs.VERSION }}"
-          BASE_URL="https://github.com/openeverest/openeverest/releases/download/v${VERSION}"
-          
-          # Download all binaries
-          for os_arch in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64; do
-            echo "Downloading everestctl-${os_arch}..."
-            curl -sL "${BASE_URL}/everestctl-${os_arch}" -o "everestctl-${os_arch}"
-            
-            # Calculate SHA256
-            sha=$(sha256sum "everestctl-${os_arch}" | awk '{print $1}')
-            echo "SHA256 for ${os_arch}: ${sha}"
-            
-            # Export as environment variable
-            var_name=$(echo "${os_arch}" | tr '-' '_' | tr '[:lower:]' '[:upper:]')
-            echo "SHA_${var_name}=${sha}" >> $GITHUB_OUTPUT
-          done
+      - name: Write the formula
+        run: ./scripts/update-formula.sh "$FORMULA" "$VERSION" "$REPOSITORY"
 
-      - name: Update formula
+      - name: Check the formula
         run: |
-          VERSION="${{ steps.set-version.outputs.VERSION }}"
-          
-          # Update version
-          sed -i "s/version \".*\"/version \"${VERSION}\"/" Formula/everestctl.rb
-          
-          # Update darwin-amd64
-          sed -i "/everestctl-darwin-amd64/s|download/v[0-9.]*/|download/v${VERSION}/|" Formula/everestctl.rb
-          sed -i "/everestctl-darwin-amd64/,/sha256/s/sha256 \".*\"/sha256 \"${{ steps.download.outputs.SHA_DARWIN_AMD64 }}\"/" Formula/everestctl.rb
-          
-          # Update darwin-arm64
-          sed -i "/everestctl-darwin-arm64/s|download/v[0-9.]*/|download/v${VERSION}/|" Formula/everestctl.rb
-          sed -i "/everestctl-darwin-arm64/,/sha256/s/sha256 \".*\"/sha256 \"${{ steps.download.outputs.SHA_DARWIN_ARM64 }}\"/" Formula/everestctl.rb
-          
-          # Update linux-amd64
-          sed -i "/everestctl-linux-amd64/s|download/v[0-9.]*/|download/v${VERSION}/|" Formula/everestctl.rb
-          sed -i "/everestctl-linux-amd64/,/sha256/s/sha256 \".*\"/sha256 \"${{ steps.download.outputs.SHA_LINUX_AMD64 }}\"/" Formula/everestctl.rb
-          
-          # Update linux-arm64
-          sed -i "/everestctl-linux-arm64/s|download/v[0-9.]*/|download/v${VERSION}/|" Formula/everestctl.rb
-          sed -i "/everestctl-linux-arm64/,/sha256/s/sha256 \".*\"/sha256 \"${{ steps.download.outputs.SHA_LINUX_ARM64 }}\"/" Formula/everestctl.rb
+          ruby -c "Formula/${FORMULA}.rb"
+          git add "Formula/${FORMULA}.rb"
+          {
+            echo "### ${FORMULA} ${VERSION}"
+            echo '```diff'
+            git diff --cached
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Commit and push changes
+        if: env.DRY_RUN != 'true'
         run: |
-          VERSION="${{ steps.set-version.outputs.VERSION }}"
+          if git diff --cached --quiet; then
+            echo "Formula/${FORMULA}.rb is already at ${VERSION}."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/everestctl.rb
-          git commit -m "Update everestctl to v${VERSION}"
-          git push
+          git commit -m "Update ${FORMULA} to v${VERSION}"
+          # Another formula's update may have landed since the checkout. It
+          # changed a different file, so the rebase is clean.
+          for attempt in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1

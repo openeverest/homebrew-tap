@@ -1,0 +1,63 @@
+class Everestctl < Formula
+  desc "CLI tool for provisioning and managing OpenEverest on Kubernetes"
+  homepage "https://github.com/openeverest/openeverest"
+  # Set explicitly: older Homebrew releases scan "64" from the asset URLs.
+  version "@VERSION@"
+  license "Apache-2.0"
+
+  # The repository's releases include OpenEverest 2, whose CLI is the
+  # openeverest formula, so only 1.x tags count.
+  livecheck do
+    url :stable
+    regex(/^v?(1(?:\.\d+)+)$/i)
+    strategy :github_releases
+  end
+
+  on_macos do
+    on_intel do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/everestctl-darwin-amd64"
+      sha256 "@SHA256_DARWIN_AMD64@"
+    end
+    on_arm do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/everestctl-darwin-arm64"
+      sha256 "@SHA256_DARWIN_ARM64@"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/everestctl-linux-amd64"
+      sha256 "@SHA256_LINUX_AMD64@"
+    end
+    on_arm do
+      url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/everestctl-linux-arm64"
+      sha256 "@SHA256_LINUX_ARM64@"
+    end
+  end
+
+  def install
+    os = OS.mac? ? "darwin" : "linux"
+    arch = Hardware::CPU.arm? ? "arm64" : "amd64"
+    bin.install "everestctl-#{os}-#{arch}" => "everestctl"
+  end
+
+  def caveats
+    <<~EOS
+      To get started with OpenEverest:
+        everestctl install
+
+      For headless installation:
+        everestctl install --namespaces <namespace> \\
+          --operator.mongodb=true \\
+          --operator.postgresql=true \\
+          --operator.mysql=true \\
+          --skip-wizard
+
+      Documentation: https://openeverest.io/docs/@MINOR_VERSION@/
+    EOS
+  end
+
+  test do
+    assert_match "Version: v#{version}", shell_output("#{bin}/everestctl version --client-only")
+  end
+end
