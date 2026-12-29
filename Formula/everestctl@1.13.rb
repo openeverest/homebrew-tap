@@ -35,6 +35,6 @@ class EverestctlAT113 < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/everestctl version 2>&1")
+    assert_match "Version: v#{version}", shell_output("#{bin}/everestctl version --client-only")
   end
 end
