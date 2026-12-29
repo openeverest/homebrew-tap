@@ -1,0 +1,97 @@
+name: CI
+
+# Checks every formula the way a user gets it: brew style, brew audit with
+# its URLs fetched, then brew install and brew test, on macOS (Apple Silicon
+# and Intel) and Linux. The weekly run catches release assets that went
+# missing upstream.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+  formulas:
+    name: brew test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest # Apple Silicon
+          - macos-15-intel # Intel
+          - ubuntu-latest # Linux x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@f1cc9df7a62b7f6244414d21a3ebc3ba9156a082 # main
+
+      - name: brew style
+        run: brew style ./Formula
+
+      # setup-homebrew taps this checkout as openeverest/tap. Homebrew 6
+      # loads a non-official tap only once it is trusted.
+      - name: Trust the tap
+        run: brew trust openeverest/tap
+
+      # The formulas keep an explicit version line because older Homebrew
+      # misreads the version from these download URLs (as 64, from
+      # ...-arm64), so audit's "is redundant with version scanned from URL"
+      # is expected. Every other problem fails the job. --online fetches
+      # every URL.
+      - name: brew audit
+        run: |
+          status=0
+          for f in Formula/*.rb; do
+            name=$(basename "$f" .rb)
+            echo "::group::audit openeverest/tap/$name"
+            out=$(brew audit --online "openeverest/tap/$name" 2>&1) || true
+            echo "$out"
+            echo "::endgroup::"
+            problems=$(grep -E '^  \* ' <<<"$out" | grep -v 'is redundant with version scanned from URL' || true)
+            if [ -n "$problems" ]; then
+              echo "::error::brew audit found problems in $name:"
+              echo "$problems"
+              status=1
+            fi
+            # "Error: N problem(s) in N formula(e) detected" only sums up the
+            # problems above; any other Error: means audit didn't run.
+            errors=$(grep -E '^Error:' <<<"$out" | grep -v -E 'problems? in [0-9]+ formulae? detected' || true)
+            if [ -n "$errors" ]; then
+              echo "::error::brew audit failed to run for $name: $errors"
+              status=1
+            fi
+          done
+          exit "$status"
+
+      - name: brew install and brew test
+        run: |
+          for f in Formula/*.rb; do
+            name=$(basename "$f" .rb)
+            echo "::group::install openeverest/tap/$name"
+            brew install --verbose "openeverest/tap/$name"
+            brew test "openeverest/tap/$name"
+            brew uninstall "openeverest/tap/$name"
+            echo "::endgroup::"
+          done
